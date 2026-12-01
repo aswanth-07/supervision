@@ -233,6 +233,31 @@ class TestResizeMasks:
         assert result[0].all()
         assert not result[1].any()
 
+    @pytest.mark.parametrize(
+        ("batch_size", "shape", "limit", "expected_shape"),
+        [
+            pytest.param(2, (480, 704), 480, (327, 480), id="width-reaches-limit"),
+            pytest.param(2, (360, 640), 224, (126, 224), id="exact-short-axis"),
+            pytest.param(0, (704, 480), 480, (480, 327), id="empty-batch"),
+        ],
+    )
+    def test_downscales_to_exact_integer_dimensions(
+        self,
+        batch_size: int,
+        shape: tuple[int, int],
+        limit: int,
+        expected_shape: tuple[int, int],
+    ) -> None:
+        """Resize both axes to their integer targets and sample both endpoints."""
+        masks = np.zeros((batch_size, *shape), dtype=bool)
+        masks[:, 0, 0] = masks[:, -1, -1] = True
+        expected = np.zeros((batch_size, *expected_shape), dtype=bool)
+        expected[:, 0, 0] = expected[:, -1, -1] = True
+
+        result = resize_masks(masks, max_dimension=limit)
+
+        np.testing.assert_array_equal(result, expected)
+
 
 @pytest.mark.parametrize(
     ("masks", "offset", "resolution_wh", "expected_result", "exception"),
