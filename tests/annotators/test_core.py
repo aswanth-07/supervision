@@ -1073,6 +1073,35 @@ class TestAnnotatorRoiAndStripOptimizations:
         assert np.any(annotated)
         assert len(annotator.trace.get(tracker_id=1)) == 4
 
+    @pytest.mark.parametrize("far_x", [1e10, -1e20])
+    @pytest.mark.filterwarnings("error::RuntimeWarning")
+    def test_heatmap_ignores_anchors_that_cannot_reach_the_scene(
+        self, far_x: float
+    ) -> None:
+        """Off-canvas anchors preserve the heat from visible and clipped circles."""
+        scene = np.zeros((20, 32, 3), dtype=np.uint8)
+        detections = Detections(
+            xyxy=np.array(
+                [
+                    [13, 10, 17, 14],
+                    [-5.6, 6, -0.6, 8],
+                    [32, 16, 36, 19],
+                    [far_x, 10, far_x, 14],
+                ],
+                dtype=np.float64,
+            )
+        )
+        annotator = HeatMapAnnotator(radius=3, opacity=1, kernel_size=None)
+        expected_heat = np.zeros(scene.shape[:2], dtype=np.float32)
+        y, x = np.ogrid[:20, :32]
+        for center_x, center_y in [(15, 14), (-3, 8), (34, 19)]:
+            expected_heat[(x - center_x) ** 2 + (y - center_y) ** 2 <= 9] = 1
+
+        result = annotator.annotate(scene=scene, detections=detections)
+
+        np.testing.assert_array_equal(annotator.heat_mask, expected_heat)
+        np.testing.assert_array_equal(np.any(result, axis=2), expected_heat > 0)
+
     def test_heatmap_annotator_lut_matches_cvtcolor_for_all_hues(self) -> None:
         """Cached block and tail HSV-to-BGR LUTs match cv2.cvtColor for every hue."""
         from supervision.annotators.core import _heatmap_hsv_to_bgr_luts

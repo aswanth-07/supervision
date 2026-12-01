@@ -2793,8 +2793,9 @@ class HeatMapAnnotator(BaseAnnotator):
                 or `PIL.Image.Image`)
 
         Note:
-            When `detections` is empty or no heat has accumulated yet, the
-            scene is returned unchanged without raising a ``RuntimeWarning``.
+            Anchors far outside the scene are skipped before drawing.
+            Previously accumulated heat is still drawn when no new heat is added.
+            If no heat has accumulated, the scene is returned unchanged.
 
         Examples:
             ```python
@@ -2845,6 +2846,14 @@ class HeatMapAnnotator(BaseAnnotator):
             self.heat_mask = np.zeros((height, width), dtype=np.float32)
 
         anchors = detections.get_anchors_coordinates(self.position)
+        if len(anchors) > 0:
+            # Casting truncates toward zero. A center just below -radius can
+            # still reach the first row or column after truncation.
+            lower = -self.radius - 1
+            upper = (width + self.radius, height + self.radius)
+            visible = np.greater(anchors, (lower, lower)) & np.less(anchors, upper)
+            anchors = anchors[visible.all(axis=1)]
+
         if len(anchors) > 0:
             xs = anchors[:, 0].astype(np.int64)
             ys = anchors[:, 1].astype(np.int64)
